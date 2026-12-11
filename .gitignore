@@ -1,0 +1,26 @@
+# Saída do build
+bin/
+
+# Arquivos gerados pelo Delphi
+*.dcu
+*.dcp
+*.bpl
+*.exe
+*.dll
+*.map
+*.rsm
+*.tds
+*.drc
+*.res
+*.identcache
+*.dsk
+*.local
+*.stat
+*.~*
+__history/
+__recovery/
+Win32/
+Win64/
+
+# Exceção: o recurso de versão do template é código-fonte
+!vendor/**/*.res
