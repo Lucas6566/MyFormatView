@@ -1,6 +1,8 @@
 ﻿unit MyFormatView.Core.Labels;
 
-{ Monta o texto exibido para cada nó da árvore a partir dos bytes do documento. }
+{ Monta o texto exibido para cada nó da árvore a partir dos bytes do documento. O texto sai em trechos, cada um com o
+  papel que teria no realce de sintaxe do editor (nome da chave, número, string...), para que a tela possa pintá-lo
+  com as cores do tema. }
 
 interface
 
@@ -12,17 +14,42 @@ const
   C_MAX_LABEL_CHARS = 80;
 
 type
+  { Papel de um trecho do rótulo. Não há cor aqui: quem desenha escolhe a cor do estilo equivalente do editor. }
+  TLabelRole = (
+    { Texto comum: separadores, o conteúdo de um elemento XML. }
+    lrText,
+    { Nome de uma chave JSON ou de um elemento XML. }
+    lrName,
+    { Nome de um atributo XML, com o @. }
+    lrAttribute,
+    { String JSON entre aspas ou valor de um atributo XML. }
+    lrString,
+    lrNumber,
+    { true, false e null. }
+    lrKeyword,
+    { Delimitadores de JSON: colchetes, chaves e dois-pontos. }
+    lrOperator);
+
+  TLabelRun = record
+    Text: string;
+    Role: TLabelRole;
+  end;
+
+  TLabelRuns = TArray<TLabelRun>;
+
   TNodeLabels = class
   strict private
     FSource: TBytes;
     FUtf8: Boolean;
     function Decode(AStart, AEnd: NativeInt): string;
-    function JsonName(const ANode: TDocNode): string;
-    function JsonScalar(const ANode: TDocNode): string;
-    function JsonLabel(const ANode: TDocNode): string;
-    function XmlLabel(const ANode: TDocNode): string;
+    procedure AddJsonName(var ARuns: TLabelRuns; const ANode: TDocNode);
+    procedure AddJsonScalar(var ARuns: TLabelRuns; const ANode: TDocNode);
+    function JsonRuns(const ANode: TDocNode): TLabelRuns;
+    function XmlRuns(const ANode: TDocNode): TLabelRuns;
   public
     constructor Create(const ASource: TBytes; AUtf8: Boolean);
+    { O texto do nó em trechos; juntos, formam exatamente o resultado de Build. }
+    function Runs(const ATree: TDocTree; AIndex: Integer): TLabelRuns;
     function Build(const ATree: TDocTree; AIndex: Integer): string;
   end;
 
@@ -157,67 +184,128 @@ begin
     Result := TEncoding.ANSI.GetString(FSource, AStart, AEnd - AStart);
 end;
 
-function TNodeLabels.JsonName(const ANode: TDocNode): string;
+{ Acrescenta um trecho; texto vazio não gera trecho. }
+procedure AddRun(var ARuns: TLabelRuns; const AText: string; ARole: TLabelRole);
 begin
-  if ANode.Parent < 0 then
-    Result := ''
-  else if ANode.ItemIndex >= 0 then
-    Result := '[' + IntToStr(ANode.ItemIndex) + ']'
-  else
-    Result := ToPreview(UnescapeJson(Decode(ANode.NameStart, ANode.NameEnd)));
+  if AText = '' then
+    Exit;
+  SetLength(ARuns, Length(ARuns) + 1);
+  ARuns[High(ARuns)].Text := AText;
+  ARuns[High(ARuns)].Role := ARole;
 end;
 
-function TNodeLabels.JsonScalar(const ANode: TDocNode): string;
+{ O papel de um literal JSON que não é string, pela sua primeira letra: número, true, false ou null. }
+function BareTokenRole(const AToken: string): TLabelRole;
+begin
+  Result := lrText;
+  if AToken <> '' then
+    if CharInSet(AToken[1], ['-', '0'..'9']) then
+      Result := lrNumber
+    else if CharInSet(AToken[1], ['t', 'f', 'n']) then
+      Result := lrKeyword;
+end;
+
+procedure TNodeLabels.AddJsonName(var ARuns: TLabelRuns; const ANode: TDocNode);
+begin
+  if ANode.Parent < 0 then
+    Exit;
+  if ANode.ItemIndex >= 0 then
+  begin
+    AddRun(ARuns, '[', lrOperator);
+    AddRun(ARuns, IntToStr(ANode.ItemIndex), lrNumber);
+    AddRun(ARuns, ']', lrOperator);
+  end
+  else
+    AddRun(ARuns, ToPreview(UnescapeJson(Decode(ANode.NameStart, ANode.NameEnd))), lrName);
+end;
+
+procedure TNodeLabels.AddJsonScalar(var ARuns: TLabelRuns; const ANode: TDocNode);
 var
   LToken: string;
+  LText: string;
 begin
   LToken := Decode(ANode.ValueStart, ANode.ValueEnd);
   if (Length(LToken) > 0) and (LToken[1] = '"') then
-    Result := ToPreview('"' + UnescapeJson(Copy(LToken, 2, Length(LToken))))
+    AddRun(ARuns, ToPreview('"' + UnescapeJson(Copy(LToken, 2, Length(LToken)))), lrString)
   else
-    Result := ToPreview(LToken);
-end;
-
-function TNodeLabels.JsonLabel(const ANode: TDocNode): string;
-var
-  LName: string;
-begin
-  LName := JsonName(ANode);
-  case ANode.Kind of
-    nkObject: Result := Trim(LName + ' {' + IntToStr(ANode.ChildCount) + '}');
-    nkArray: Result := Trim(LName + ' [' + IntToStr(ANode.ChildCount) + ']');
-  else
-    if LName = '' then
-      Result := JsonScalar(ANode)
-    else
-      Result := LName + ': ' + JsonScalar(ANode);
+  begin
+    LText := ToPreview(LToken);
+    AddRun(ARuns, LText, BareTokenRole(LText));
   end;
 end;
 
-function TNodeLabels.XmlLabel(const ANode: TDocNode): string;
+function TNodeLabels.JsonRuns(const ANode: TDocNode): TLabelRuns;
+var
+  LHasName: Boolean;
+begin
+  Result := nil;
+  AddJsonName(Result, ANode);
+  LHasName := Length(Result) > 0;
+  case ANode.Kind of
+    nkObject, nkArray:
+      begin
+        if LHasName then
+          AddRun(Result, ' ', lrText);
+        if ANode.Kind = nkObject then
+          AddRun(Result, '{', lrOperator)
+        else
+          AddRun(Result, '[', lrOperator);
+        AddRun(Result, IntToStr(ANode.ChildCount), lrNumber);
+        if ANode.Kind = nkObject then
+          AddRun(Result, '}', lrOperator)
+        else
+          AddRun(Result, ']', lrOperator);
+      end;
+  else
+    if LHasName then
+    begin
+      AddRun(Result, ':', lrOperator);
+      AddRun(Result, ' ', lrText);
+    end;
+    AddJsonScalar(Result, ANode);
+  end;
+end;
+
+function TNodeLabels.XmlRuns(const ANode: TDocNode): TLabelRuns;
 var
   LName: string;
   LValue: string;
 begin
+  Result := nil;
   LName := Decode(ANode.NameStart, ANode.NameEnd);
   if ANode.Kind = nkAttribute then
-    LName := '@' + LName;
-  LValue := ToPreview(Decode(ANode.ValueStart, ANode.ValueEnd));
-  if LValue = '' then
-    Result := LName
+    AddRun(Result, '@' + LName, lrAttribute)
   else
-    Result := LName + ': ' + LValue;
+    AddRun(Result, LName, lrName);
+  LValue := ToPreview(Decode(ANode.ValueStart, ANode.ValueEnd));
+  if LValue <> '' then
+  begin
+    AddRun(Result, ': ', lrText);
+    if ANode.Kind = nkAttribute then
+      AddRun(Result, LValue, lrString)
+    else
+      AddRun(Result, LValue, lrText);
+  end;
 end;
 
-function TNodeLabels.Build(const ATree: TDocTree; AIndex: Integer): string;
+function TNodeLabels.Runs(const ATree: TDocTree; AIndex: Integer): TLabelRuns;
 var
   LNode: TDocNode;
 begin
   LNode := ATree[AIndex];
   if LNode.Kind in [nkElement, nkAttribute] then
-    Result := XmlLabel(LNode)
+    Result := XmlRuns(LNode)
   else
-    Result := JsonLabel(LNode);
+    Result := JsonRuns(LNode);
+end;
+
+function TNodeLabels.Build(const ATree: TDocTree; AIndex: Integer): string;
+var
+  LRun: TLabelRun;
+begin
+  Result := '';
+  for LRun in Runs(ATree, AIndex) do
+    Result := Result + LRun.Text;
 end;
 
 end.

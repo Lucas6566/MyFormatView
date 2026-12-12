@@ -47,6 +47,7 @@
     Indent = 19
     ReadOnly = True
     TabOrder = 0
+    OnAdvancedCustomDrawItem = tvStructureAdvancedCustomDrawItem
     OnDblClick = tvStructureDblClick
     OnExpanding = tvStructureExpanding
   end

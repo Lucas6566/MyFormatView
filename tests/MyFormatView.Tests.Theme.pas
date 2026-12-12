@@ -5,6 +5,7 @@ interface
 uses
   System.SysUtils,
   DUnitX.TestFramework,
+  MyFormatView.Core.Labels,
   MyFormatView.UI.Theme;
 
 type
@@ -33,6 +34,10 @@ type
     procedure Test_IsDark_DarkTextOnLightBackground_IsFalse;
     [Test]
     procedure Test_Plain_IsDarkTextOnLightBackgroundWithoutFont;
+    [Test]
+    procedure Test_ColorOf_WithoutRoleColors_IsForegroundForEveryRole;
+    [Test]
+    procedure Test_ColorOf_WithRoleColors_IsTheColorOfTheRole;
   end;
 
 implementation
@@ -112,6 +117,31 @@ begin
   LTheme := TPanelTheme.Plain;
   Assert.AreEqual(Format('%x|%x|%s|%d', [C_WHITE, C_BLACK, '', 0]),
     Format('%x|%x|%s|%d', [LTheme.Background, LTheme.Foreground, LTheme.FontName, LTheme.FontSize]));
+end;
+
+procedure TThemeTests.Test_ColorOf_WithoutRoleColors_IsForegroundForEveryRole;
+var
+  LTheme: TPanelTheme;
+  LRole: TLabelRole;
+begin
+  LTheme := TPanelTheme.Plain;
+  LTheme.Foreground := $F8F8F8;
+  for LRole := Low(TLabelRole) to High(TLabelRole) do
+    Assert.AreEqual($F8F8F8, LTheme.ColorOf(LRole));
+end;
+
+procedure TThemeTests.Test_ColorOf_WithRoleColors_IsTheColorOfTheRole;
+var
+  LTheme: TPanelTheme;
+  LRole: TLabelRole;
+begin
+  LTheme := TPanelTheme.Plain;
+  LTheme.Foreground := $F8F8F8;
+  LTheme.HasRoleColors := True;
+  for LRole := Low(TLabelRole) to High(TLabelRole) do
+    LTheme.RoleColors[LRole] := $100 * (Ord(LRole) + 1);
+  Assert.AreEqual(Format('%x|%x|%x', [$100, $400, $700]),
+    Format('%x|%x|%x', [LTheme.ColorOf(lrText), LTheme.ColorOf(lrString), LTheme.ColorOf(lrOperator)]));
 end;
 
 initialization

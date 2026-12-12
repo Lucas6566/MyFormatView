@@ -26,6 +26,7 @@ type
     SelectedStart: NativeInt;
     SelectedEnd: NativeInt;
     PointPosition: NativeInt;
+    CaretPosition: NativeInt;
     { Última linguagem pedida (dfUnknown enquanto nenhuma foi) e quantas vezes foi pedida. }
     Language: TDocumentFormat;
     LanguageCount: Integer;
@@ -43,6 +44,7 @@ type
     procedure ApplyLanguage(AFormat: TDocumentFormat);
     function PositionAtPoint(AX, AY: Integer): NativeInt;
     procedure Select(AStart, AEnd: NativeInt);
+    procedure MoveCaret(APosition: NativeInt);
   end;
 
   [TestFixture]
@@ -227,6 +229,11 @@ begin
   SelectedStart := AStart;
   SelectedEnd := AEnd;
   Inc(SelectCount);
+end;
+
+procedure TFakeEditor.MoveCaret(APosition: NativeInt);
+begin
+  CaretPosition := APosition;
 end;
 
 { TSessionTests }

@@ -11,6 +11,7 @@ uses
   Vcl.ComCtrls,
   Vcl.Controls,
   Vcl.Forms,
+  Vcl.Graphics,
   Vcl.StdCtrls,
   MyFormatView.Core.Snapshot,
   MyFormatView.UI.Theme,
@@ -26,11 +27,14 @@ type
     procedure FormCreate(Sender: TObject);
     procedure FormHide(Sender: TObject);
     procedure FormShow(Sender: TObject);
+    procedure tvStructureAdvancedCustomDrawItem(Sender: TCustomTreeView; Node: TTreeNode; State: TCustomDrawState;
+      Stage: TCustomDrawStage; var PaintImages, DefaultDraw: Boolean);
     procedure tvStructureDblClick(Sender: TObject);
     procedure tvStructureExpanding(Sender: TObject; Node: TTreeNode; var AllowExpansion: Boolean);
   strict private
     FShown: Boolean;
     FStale: Boolean;
+    FTheme: TPanelTheme;
     FSnapshot: IDocumentSnapshot;
     FOnNodeActivated: TNodeActivatedEvent;
     FOnHidden: TNotifyEvent;
@@ -46,6 +50,9 @@ type
     procedure LoadChildren(AParent: TTreeNode);
     function FindChild(AParent: TTreeNode; ANode: Integer): TTreeNode;
     procedure SetHintVisible(AVisible: Boolean);
+    { Verdadeiro quando o rótulo do nó é desenhado por trechos coloridos, e não pelo texto único do controle. }
+    function PaintsColoredLabel(ATreeNode: TTreeNode; AState: TCustomDrawState): Boolean;
+    procedure DrawColoredLabel(ATreeNode: TTreeNode; ACanvas: TCanvas);
   public
     { Mostra a árvore do snapshot. Se for o mesmo que já está na tela, não reconstrói. }
     procedure ShowSnapshot(const ASnapshot: IDocumentSnapshot);
@@ -73,6 +80,7 @@ uses
   System.Types,
   Winapi.CommCtrl,
   Winapi.Windows,
+  MyFormatView.Core.Labels,
   MyFormatView.Core.Nodes,
   NppPlugin;
 
@@ -141,6 +149,7 @@ end;
 
 procedure TTreePanel.ApplyTheme(const ATheme: TPanelTheme);
 begin
+  FTheme := ATheme;
   Color := ATheme.Background;
   if ATheme.FontName <> '' then
     Font.Name := ATheme.FontName;
@@ -160,6 +169,62 @@ begin
   else
     SetWindowTheme(tvStructure.Handle, nil, nil);
   tvStructure.Invalidate;
+end;
+
+function TTreePanel.PaintsColoredLabel(ATreeNode: TTreeNode; AState: TCustomDrawState): Boolean;
+begin
+  { O nó selecionado fica com o desenho do controle, para manter o realce do tema do Windows. }
+  Result := FTheme.HasRoleColors and (FSnapshot <> nil) and not IsGroup(ATreeNode) and not (cdsSelected in AState);
+end;
+
+{ Desenha o rótulo por cima do texto que o controle já pôs (na cor do fundo, portanto invisível), um trecho por vez, na
+  cor que o tema do editor dá ao papel dele. }
+procedure TTreePanel.DrawColoredLabel(ATreeNode: TTreeNode; ACanvas: TCanvas);
+var
+  LRuns: TLabelRuns;
+  LRun: TLabelRun;
+  LRect: TRect;
+  LWidth: Integer;
+  LX: Integer;
+  LY: Integer;
+begin
+  LRuns := FSnapshot.RunsOf(NodeIndexOf(ATreeNode));
+  LWidth := 0;
+  for LRun in LRuns do
+    Inc(LWidth, ACanvas.TextWidth(LRun.Text));
+  { O controle centra o texto no retângulo do rótulo, com a mesma folga nos dois lados. }
+  LRect := ATreeNode.DisplayRect(True);
+  LX := LRect.Left + (LRect.Width - LWidth) div 2;
+  LY := LRect.Top + (LRect.Height - ACanvas.TextHeight('Wg')) div 2;
+  ACanvas.Brush.Style := bsClear;
+  for LRun in LRuns do
+  begin
+    ACanvas.Font.Color := FTheme.ColorOf(LRun.Role);
+    ACanvas.TextOut(LX, LY, LRun.Text);
+    Inc(LX, ACanvas.TextWidth(LRun.Text));
+  end;
+end;
+
+procedure TTreePanel.tvStructureAdvancedCustomDrawItem(Sender: TCustomTreeView; Node: TTreeNode; State: TCustomDrawState;
+  Stage: TCustomDrawStage; var PaintImages, DefaultDraw: Boolean);
+begin
+  if not PaintsColoredLabel(Node, State) then
+    Exit;
+  case Stage of
+    cdPrePaint:
+      begin
+        Sender.Canvas.Font.Color := tvStructure.Color;
+        Sender.Canvas.Brush.Color := tvStructure.Color;
+      end;
+    cdPostPaint:
+      try
+        DrawColoredLabel(Node, Sender.Canvas);
+      except
+        { Esta rotina roda dentro do laço de mensagens do Notepad++: nenhuma exceção pode sair dela. }
+        on LError: Exception do
+          OutputDebugString(PChar('MyFormatView> DrawColoredLabel: ' + LError.Message));
+      end;
+  end;
 end;
 
 procedure TTreePanel.HandleDock(ASender: TObject);

@@ -112,6 +112,7 @@
             <Form>TreePanel</Form>
         </DCCReference>
         <DCCReference Include="Plugin\MyFormatView.Plugin.AltClick.pas"/>
+        <DCCReference Include="Plugin\MyFormatView.Plugin.CtrlClick.pas"/>
         <DCCReference Include="Plugin\MyFormatView.Plugin.KeyHook.pas"/>
         <DCCReference Include="Plugin\MyFormatView.Plugin.Session.pas"/>
         <DCCReference Include="Plugin\MyFormatView.Plugin.Editor.pas"/>

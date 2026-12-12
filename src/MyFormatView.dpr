@@ -42,6 +42,7 @@ uses
   MyFormatView.UI.Theme in 'UI\MyFormatView.UI.Theme.pas',
   MyFormatView.UI.TreePanel in 'UI\MyFormatView.UI.TreePanel.pas' {TreePanel},
   MyFormatView.Plugin.AltClick in 'Plugin\MyFormatView.Plugin.AltClick.pas',
+  MyFormatView.Plugin.CtrlClick in 'Plugin\MyFormatView.Plugin.CtrlClick.pas',
   MyFormatView.Plugin.KeyHook in 'Plugin\MyFormatView.Plugin.KeyHook.pas',
   MyFormatView.Plugin.Session in 'Plugin\MyFormatView.Plugin.Session.pas',
   MyFormatView.Plugin.Editor in 'Plugin\MyFormatView.Plugin.Editor.pas',

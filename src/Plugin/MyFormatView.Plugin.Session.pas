@@ -32,6 +32,9 @@ type
     function PositionAtPoint(AX, AY: Integer): NativeInt;
     { Seleciona o intervalo, expandindo o que estiver recolhido, rolando até ele e levando o foco ao editor. }
     procedure Select(AStart, AEnd: NativeInt);
+    { Põe o cursor na posição, sem seleção, e leva o foco ao editor; não rola o texto. Substitui o clique do usuário,
+      quando o plugin o trata no lugar do editor. }
+    procedure MoveCaret(APosition: NativeInt);
   end;
 
   TFormatStatus = (fsFormatted, fsUnrecognized, fsInvalid, fsReadOnly, fsUnsupportedEncoding);

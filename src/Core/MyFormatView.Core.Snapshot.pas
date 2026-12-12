@@ -18,6 +18,8 @@ type
     function DocumentFormat: TDocumentFormat;
     { Texto exibido para o nó na árvore. }
     function LabelOf(ANode: Integer): string;
+    { O mesmo texto, em trechos com o papel de cada um, para pintá-los com as cores do tema do editor. }
+    function RunsOf(ANode: Integer): TLabelRuns;
   end;
 
   TDocumentSnapshot = class(TInterfacedObject, IDocumentSnapshot)
@@ -34,6 +36,7 @@ type
     function Reference: TBytes;
     function DocumentFormat: TDocumentFormat;
     function LabelOf(ANode: Integer): string;
+    function RunsOf(ANode: Integer): TLabelRuns;
   end;
 
 implementation
@@ -72,6 +75,11 @@ end;
 function TDocumentSnapshot.LabelOf(ANode: Integer): string;
 begin
   Result := FLabels.Build(FTree, ANode);
+end;
+
+function TDocumentSnapshot.RunsOf(ANode: Integer): TLabelRuns;
+begin
+  Result := FLabels.Runs(FTree, ANode);
 end;
 
 end.

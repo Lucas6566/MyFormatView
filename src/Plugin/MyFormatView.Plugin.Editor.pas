@@ -8,6 +8,7 @@ uses
   Winapi.Windows,
   System.SysUtils,
   NppPlugin,
+  MyFormatView.Core.Labels,
   MyFormatView.Core.Nodes,
   MyFormatView.Core.Parser,
   MyFormatView.Plugin.Session,
@@ -35,17 +36,79 @@ type
     procedure ApplyLanguage(AFormat: TDocumentFormat);
     function PositionAtPoint(AX, AY: Integer): NativeInt;
     procedure Select(AStart, AEnd: NativeInt);
+    procedure MoveCaret(APosition: NativeInt);
   end;
 
-{ O tema do editor: as cores padrão do Notepad++ e a fonte do estilo padrão da visão AView. }
-function ReadEditorTheme(const AData: TNppData; AView: HWND): TPanelTheme;
+{ O tema do editor na visão AView: cores e fonte do texto, e, se a linguagem do documento da visão é a do formato
+  AFormat, também as cores do realce de sintaxe (nome da chave, número, string...). }
+function ReadEditorTheme(const AData: TNppData; AView: HWND; AFormat: TDocumentFormat): TPanelTheme;
 
 implementation
 
-function ReadEditorTheme(const AData: TNppData; AView: HWND): TPanelTheme;
+type
+  TRoleStyles = array[TLabelRole] of Integer;
+
+const
+  { Estilo de texto comum nos lexers json e xml (SCE_JSON_DEFAULT e SCE_H_DEFAULT). Na falta de um estilo próprio, os
+    papéis usam ele. }
+  C_LEXER_DEFAULT_STYLE = 0;
+  { Estilo de cada papel de rótulo, na ordem de TLabelRole. JSON: SCE_JSON_DEFAULT, PROPERTYNAME, PROPERTYNAME (não há
+    atributo), STRING, NUMBER, KEYWORD e OPERATOR. XML (SCE_H_*): DEFAULT, TAG, ATTRIBUTE e DOUBLESTRING; o resto usa o
+    estilo padrão, pois fora das tags o XML não destaca números, palavras-chave nem operadores. }
+  C_JSON_ROLE_STYLES: TRoleStyles = (0, 4, 4, 2, 1, 11, 8);
+  C_XML_ROLE_STYLES: TRoleStyles = (0, 1, 3, 6, 0, 0, 0);
+
+function ColorOfStyle(AView: HWND; AStyle: Integer): Integer;
+begin
+  Result := Integer(SendMessageW(AView, SCI_STYLEGETFORE, AStyle, 0)) and $FFFFFF;
+end;
+
+function FontNameOfStyle(AView: HWND; AStyle: Integer): string;
 var
   LLength: LRESULT;
   LName: TBytes;
+begin
+  Result := '';
+  { Sem destino, SCI_STYLEGETFONT só devolve o tamanho do nome (em bytes UTF-8). }
+  LLength := SendMessageW(AView, SCI_STYLEGETFONT, AStyle, 0);
+  if LLength > 0 then
+  begin
+    SetLength(LName, LLength + 1);
+    SendMessageW(AView, SCI_STYLEGETFONT, AStyle, LPARAM(@LName[0]));
+    Result := TEncoding.UTF8.GetString(LName, 0, LLength);
+  end;
+end;
+
+{ Verdadeiro quando o documento da visão está na linguagem cujo lexer o ApplyLanguage escolhe para AFormat. Só então os
+  números de estilo de C_JSON_ROLE_STYLES e C_XML_ROLE_STYLES valem para o que a visão mostra. }
+function ViewUsesLexerOf(const AData: TNppData; AView: HWND; AFormat: TDocumentFormat): Boolean;
+var
+  LEditor: IDocumentEditor;
+  LBuffer: NativeUInt;
+  LLanguage: LRESULT;
+begin
+  Result := False;
+  LEditor := TScintillaEditor.Create(AData, AView, False);
+  LBuffer := LEditor.BufferId;
+  if LBuffer = 0 then
+    Exit;
+  LLanguage := SendMessageW(AData.NppHandle, NPPM_GETBUFFERLANGTYPE, WPARAM(LBuffer), 0);
+  case AFormat of
+    dfJson:
+      Result := (LLanguage = Ord(L_JSON)) or (LLanguage = Ord(L_JSON5));
+    dfXml:
+      Result := LLanguage = Ord(L_XML);
+  end;
+end;
+
+function ReadEditorTheme(const AData: TNppData; AView: HWND; AFormat: TDocumentFormat): TPanelTheme;
+var
+  LStyles: TRoleStyles;
+  LRole: TLabelRole;
+  LBase: Integer;
+  LForeground: Integer;
+  LBackground: Integer;
+  LName: string;
 begin
   Result := TPanelTheme.Plain;
   Result.Foreground := Integer(SendMessageW(AData.NppHandle, NPPM_GETEDITORDEFAULTFOREGROUNDCOLOR, 0, 0)) and $FFFFFF;
@@ -53,15 +116,32 @@ begin
   { Versões que não conhecem as mensagens devolvem 0 nas duas: texto preto sobre preto. }
   if Result.Foreground = Result.Background then
     Exit(TPanelTheme.Plain);
-  Result.FontSize := SendMessageW(AView, SCI_STYLEGETSIZE, STYLE_DEFAULT, 0);
-  { Sem destino, SCI_STYLEGETFONT só devolve o tamanho do nome (em bytes UTF-8). }
-  LLength := SendMessageW(AView, SCI_STYLEGETFONT, STYLE_DEFAULT, 0);
-  if LLength > 0 then
+  LBase := STYLE_DEFAULT;
+  if (AFormat <> dfUnknown) and ViewUsesLexerOf(AData, AView, AFormat) then
   begin
-    SetLength(LName, LLength + 1);
-    SendMessageW(AView, SCI_STYLEGETFONT, STYLE_DEFAULT, LPARAM(@LName[0]));
-    Result.FontName := TEncoding.UTF8.GetString(LName, 0, LLength);
+    { O texto do documento aparece no estilo padrão da linguagem, que o tema pode ter colorido de outra forma que o
+      estilo padrão global. }
+    LForeground := ColorOfStyle(AView, C_LEXER_DEFAULT_STYLE);
+    LBackground := Integer(SendMessageW(AView, SCI_STYLEGETBACK, C_LEXER_DEFAULT_STYLE, 0)) and $FFFFFF;
+    if LForeground <> LBackground then
+    begin
+      LBase := C_LEXER_DEFAULT_STYLE;
+      Result.Foreground := LForeground;
+      Result.Background := LBackground;
+      if AFormat = dfJson then
+        LStyles := C_JSON_ROLE_STYLES
+      else
+        LStyles := C_XML_ROLE_STYLES;
+      Result.HasRoleColors := True;
+      for LRole := Low(TLabelRole) to High(TLabelRole) do
+        Result.RoleColors[LRole] := ColorOfStyle(AView, LStyles[LRole]);
+    end;
   end;
+  Result.FontSize := SendMessageW(AView, SCI_STYLEGETSIZE, LBase, 0);
+  LName := FontNameOfStyle(AView, LBase);
+  if (LName = '') and (LBase <> STYLE_DEFAULT) then
+    LName := FontNameOfStyle(AView, STYLE_DEFAULT);
+  Result.FontName := LName;
 end;
 
 constructor TScintillaEditor.Create(const AData: TNppData; AView: HWND; AMinimalReplace: Boolean);
@@ -184,6 +264,13 @@ begin
   Call(SCI_ENSUREVISIBLEENFORCEPOLICY, WPARAM(Call(SCI_LINEFROMPOSITION, WPARAM(AStart))));
   Call(SCI_SETSEL, WPARAM(AStart), LPARAM(AEnd));
   Call(SCI_SCROLLCARET);
+  Call(SCI_GRABFOCUS);
+end;
+
+procedure TScintillaEditor.MoveCaret(APosition: NativeInt);
+begin
+  { Como um clique comum: o cursor vai para o ponto, sem seleção e sem os cursores extras que houver. }
+  Call(SCI_SETEMPTYSELECTION, WPARAM(APosition));
   Call(SCI_GRABFOCUS);
 end;
 

@@ -5,6 +5,9 @@
 
 interface
 
+uses
+  MyFormatView.Core.Labels;
+
 type
   TPanelTheme = record
     Background: Integer;
@@ -12,10 +15,16 @@ type
     { Vazio ou tamanho 0: o painel mantém a fonte que já tem. O tamanho é em pontos. }
     FontName: string;
     FontSize: Integer;
+    { Verdadeiro quando RoleColors traz as cores do realce de sintaxe do editor para o formato do documento. Sem
+      elas, todo o texto da árvore usa Foreground. }
+    HasRoleColors: Boolean;
+    RoleColors: array[TLabelRole] of Integer;
     { Texto preto sobre fundo branco e sem fonte própria: o que vale quando o tema não pôde ser lido. }
     class function Plain: TPanelTheme; static;
     { Fundo escuro: o texto do tema é mais claro que o fundo. }
     function IsDark: Boolean;
+    { A cor do texto de um trecho de rótulo com o papel indicado. }
+    function ColorOf(ARole: TLabelRole): Integer;
   end;
 
   TColorMath = record
@@ -63,6 +72,14 @@ end;
 function TPanelTheme.IsDark: Boolean;
 begin
   Result := TColorMath.Luminance(Background) < TColorMath.Luminance(Foreground);
+end;
+
+function TPanelTheme.ColorOf(ARole: TLabelRole): Integer;
+begin
+  if HasRoleColors then
+    Result := RoleColors[ARole]
+  else
+    Result := Foreground;
 end;
 
 { TColorMath }

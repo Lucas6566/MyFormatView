@@ -1,12 +1,12 @@
 === Compilando a DLL (Win64) === 
 Embarcadero Delphi for Win64 compiler version 35.0
 Copyright (c) 1983,2022 Embarcadero Technologies, Inc.
-vendor\delphiplugintemplate\Source\Include\Scintilla.inc(17) Hint: H1054 Plugin will be compatible with Npp 8.3+ *only*
-8253 lines, 0.31 seconds, 2588828 bytes code, 249668 bytes data.
+C:\Projetos\Pessoais\MyFormatView\vendor\delphiplugintemplate\Source\Include\Scintilla.inc(17) Hint: H1054 Plugin will be compatible with Npp 8.3+ *only*
+8743 lines, 0.33 seconds, 2596376 bytes code, 250436 bytes data.
 === Compilando os testes (Win64) === 
 Embarcadero Delphi for Win64 compiler version 35.0
 Copyright (c) 1983,2022 Embarcadero Technologies, Inc.
-38114 lines, 0.88 seconds, 3488916 bytes code, 424040 bytes data.
+38722 lines, 0.86 seconds, 3504688 bytes code, 425392 bytes data.
 === Executando os testes === 
 **********************************************************************
 *        DUnitX - (c) 2015-2018 Vincent Parrett & Contributors       *
@@ -16,11 +16,11 @@ Copyright (c) 1983,2022 Embarcadero Technologies, Inc.
 
 DUnitX - [MyFormatView.Tests.exe] - Starting Tests.
 
-..........................................................................................................................................................................................................................................................................................................................................................................................................................
+..............................................................................................................................................................................................................................................................................................................................................................................................................................................................................
 
-Tests Found   : 205
+Tests Found   : 231
 Tests Ignored : 0
-Tests Passed  : 205
+Tests Passed  : 231
 Tests Leaked  : 0
 Tests Failed  : 0
 Tests Errored : 0
